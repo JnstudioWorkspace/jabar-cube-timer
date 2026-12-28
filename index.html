@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="id" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d1117" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="JaBar Timer" />
+  <title>JaBar Cube Timer</title>
+
+  <!-- Bootstrap 5.3 CSS & Bootstrap Icons CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Monospace Font for crisp tabular numbers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --timer-idle: #f8f9fa;
+      --timer-holding: #f59e0b;
+      --timer-ready: #22c55e;
+      --timer-inspect: #38bdf8;
+      --timer-dnf: #ef4444;
+    }
+
+    [data-bs-theme="light"] {
+      --timer-idle: #111827;
+      --timer-holding: #d97706;
+      --timer-ready: #16a34a;
+      --timer-inspect: #0284c7;
+      --timer-dnf: #dc2626;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: var(--font-sans);
+      overscroll-behavior-y: contain;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    /* Timer Touch Pad */
+    .timer-stage {
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 55vh;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+      transition: background-color 0.15s ease;
+    }
+
+    .timer-display {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(4.2rem, 18vw, 11rem);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--timer-idle);
+      transition: color 0.08s ease, transform 0.1s ease;
+    }
+
+    .timer-display.state-holding {
+      color: var(--timer-holding);
+      transform: scale(0.985);
+    }
+
+    .timer-display.state-ready {
+      color: var(--timer-ready);
+      transform: scale(1.015);
+    }
+
+    .timer-display.state-inspect {
+      color: var(--timer-inspect);
+    }
+
+    .timer-display.state-dnf {
+      color: var(--timer-dnf);
+    }
+
+    .timer-hint {
+      font-size: 0.9rem;
+      letter-spacing: 0.02em;
+      opacity: 0.7;
+      transition: opacity 0.2s ease;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    /* Hide UI elements smoothly while timer is actively running */
+    body.timer-running .hide-on-run {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .hide-on-run {
+      transition: opacity 0.18s ease;
+    }
+
+    .solve-list-scroll {
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .navbar-brand {
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .btn-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navbar -->
+  <nav class="navbar navbar-expand border-bottom px-3 py-2 hide-on-run">
+    <div class="container-fluid px-0">
+      <span class="navbar-brand mb-0 d-flex align-items-center gap-2">
+        <i class="bi bi-stopwatch text-primary"></i>
+        <span>JaBar Cube Timer</span>
+      </span>
+
+      <div class="d-flex align-items-center gap-2">
+        <!-- Inspection Toggle -->
+        <div class="form-check form-switch mb-0 me-1 d-none d-sm-flex align-items-center gap-2" title="WCA 15s Inspection">
+          <input class="form-check-input mt-0" type="checkbox" role="switch" id="inspectionToggle" />
+          <label class="form-check-label small text-body-secondary" for="inspectionToggle">15s</label>
+        </div>
+
+        <!-- Install App / Download to APK (PWA) Button -->
+        <button id="installBtn" type="button" class="btn btn-sm btn-primary btn-icon" title="Install App / Download ke Android">
+          <i class="bi bi-download"></i>
+          <span class="d-none d-md-inline">Install App</span>
+        </button>
+
+        <!-- Theme Toggle Button -->
+        <button id="themeBtn" type="button" class="btn btn-sm btn-outline-secondary btn-icon" title="Ganti Tema Light/Dark" aria-label="Toggle Theme">
+          <i class="bi bi-sun-fill" id="themeIcon"></i>
+        </button>
+
+        <!-- Fullscreen Toggle Button -->
+        <button id="fullscreenBtn" type="button" class="btn btn-sm btn-outline-secondary btn-icon" title="Fullscreen" aria-label="Toggle Fullscreen">
+          <i class="bi bi-arrows-fullscreen" id="fullscreenIcon"></i>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Pure Timer Stage -->
+  <main id="timerStage" class="timer-stage container-fluid px-3">
+    <div id="timerDisplay" class="timer-display">0.000</div>
+    <div id="timerHint" class="timer-hint mt-3 text-body-secondary text-center">
+      Tahan <kbd class="px-2 py-0 border rounded small">Space</kbd> atau sentuh layar &amp; lepas untuk mulai
+    </div>
+    <!-- Quick action badge for last solve (+2 / DNF / Delete) -->
+    <div id="quickActions" class="btn-group btn-group-sm mt-4 hide-on-run d-none" role="group" aria-label="Quick solve penalty">
+      <button type="button" class="btn btn-outline-warning" id="quickPlus2Btn">+2</button>
+      <button type="button" class="btn btn-outline-danger" id="quickDnfBtn">DNF</button>
+      <button type="button" class="btn btn-outline-secondary" id="quickDelBtn"><i class="bi bi-trash"></i></button>
+    </div>
+  </main>
+
+  <!-- Bottom Minimal Stats & Collapsible History -->
+  <section class="container-fluid px-3 pb-3 hide-on-run" style="max-width: 720px;">
+    <div class="card border shadow-sm">
+      <div class="card-body py-2 px-3">
+        <!-- Mobile 15s Inspection toggle -->
+        <div class="d-flex d-sm-none justify-content-between align-items-center mb-2 pb-2 border-bottom">
+          <span class="small text-body-secondary">WCA Inspection (15s)</span>
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="inspectionToggleMobile" />
+          </div>
+        </div>
+
+        <!-- Compact Stats Row -->
+        <div class="row text-center g-2 align-items-center">
+          <div class="col-3">
+            <div class="small text-body-secondary">Last</div>
+            <div id="statLast" class="stat-value">-</div>
+          </div>
+          <div class="col-3">
+            <div class="small text-body-secondary">Best</div>
+            <div id="statBest" class="stat-value text-success">-</div>
+          </div>
+          <div class="col-3">
+            <div class="small text-body-secondary">Ao5</div>
+            <div id="statAo5" class="stat-value text-info">-</div>
+          </div>
+          <div class="col-3">
+            <div class="small text-body-secondary">Ao12</div>
+            <div id="statAo12" class="stat-value text-warning">-</div>
+          </div>
+        </div>
+
+        <!-- Toggle History Button -->
+        <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+          <button class="btn btn-sm btn-link text-decoration-none p-0 text-body-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#historyCollapse" aria-expanded="false" aria-controls="historyCollapse">
+            <i class="bi bi-clock-history me-1"></i> Riwayat Solve (<span id="solveCount">0</span>)
+          </button>
+          <button id="clearAllBtn" type="button" class="btn btn-sm btn-link text-danger text-decoration-none p-0">
+            Hapus Semua
+          </button>
+        </div>
+
+        <!-- Collapsible Solve List -->
+        <div class="collapse mt-2" id="historyCollapse">
+          <div class="solve-list-scroll">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <tbody id="historyBody">
+                <tr>
+                  <td class="text-center text-body-secondary small py-3">Belum ada data solve.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Install / Download App Help Modal (fallback when beforeinstallprompt hasn't fired) -->
+  <div class="modal fade" id="installHelpModal" tabindex="-1" aria-labelledby="installHelpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fs-6 fw-bold" id="installHelpModalLabel">
+            <i class="bi bi-phone me-2 text-primary"></i>Install JaBar Cube Timer
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body small">
+          <p class="mb-2">Aplikasi ini mendukung fitur <strong>PWA (Add to Home Screen / Install App)</strong> agar bisa terpasang seperti APK di HP Android kamu:</p>
+          <ol class="mb-2 ps-3">
+            <li>Buka halaman ini langsung di <strong>Google Chrome</strong> (bukan di dalam preview editor/iframe).</li>
+            <li>Ketuk ikon menu <strong>titik tiga (⋮)</strong> di pojok kanan atas Chrome.</li>
+            <li>Pilih <strong>"Install app"</strong> atau <strong>"Tambahkan ke layar utama" (Add to Home screen)</strong>.</li>
+            <li>Selesai! Ikon <strong>JaBar Timer</strong> akan muncul di layar utama &amp; bisa dibuka fullscreen offline.</li>
+          </ol>
+          <p class="text-body-secondary mb-0"><em>Tip iOS/Safari:</em> Ketuk tombol <strong>Share</strong> lalu pilih <strong>Add to Home Screen</strong>.</p>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="modal">Oke, Mengerti</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear All Confirmation Modal (replaces native confirm()) -->
+  <div class="modal fade" id="clearConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content">
+        <div class="modal-body text-center py-4">
+          <p class="mb-3 fw-medium">Hapus semua riwayat solve?</p>
+          <div class="d-flex justify-content-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+            <button type="button" class="btn btn-sm btn-danger" id="confirmClearBtn">Hapus</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. Dynamic PWA Manifest & Service Worker (Download/Install)
+      // ============================================================
+      function setupPWA() {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#0d6efd"/>
+          <circle cx="256" cy="276" r="144" fill="none" stroke="#ffffff" stroke-width="32"/>
+          <line x1="256" y1="276" x2="256" y2="180" stroke="#ffffff" stroke-width="32" stroke-linecap="round"/>
+          <line x1="256" y1="276" x2="322" y2="276" stroke="#22c55e" stroke-width="28" stroke-linecap="round"/>
+          <rect x="200" y="88" width="112" height="32" rx="16" fill="#ffffff"/>
+        </svg>`;
+        const iconDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+        const manifest = {
+          name: 'JaBar Cube Timer',
+          short_name: 'JaBar Timer',
+          description: 'Pure minimalist Rubik\'s Cube Timer',
+          start_url: '.',
+          display: 'standalone',
+          orientation: 'any',
+          background_color: '#0d1117',
+          theme_color: '#0d6efd',
+          icons: [
+            { src: iconDataUri, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: iconDataUri, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+
+        try {
+          const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+          const manifestUrl = URL.createObjectURL(manifestBlob);
+          const link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = manifestUrl;
+          document.head.appendChild(link);
+        } catch (err) {
+          console.warn('Manifest setup skipped:', err);
+        }
+
+        // Safely attempt basic SW registration (wrapped so sandboxed iframes never error)
+        if ('serviceWorker' in navigator) {
+          try {
+            const swCode = `
+              self.addEventListener('install', (e) => self.skipWaiting());
+              self.addEventListener('activate', (e) => self.clients.claim());
+              self.addEventListener('fetch', () => {});
+            `;
+            const swBlob = new Blob([swCode], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(() => {});
+          } catch (err) {
+            // Silently ignore in restricted preview contexts
+          }
+        }
+      }
+
+      setupPWA();
+
+      // ============================================================
+      // 2. DOM Elements & App State
+      // ============================================================
+      const timerStage = document.getElementById('timerStage');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const timerHint = document.getElementById('timerHint');
+      const quickActions = document.getElementById('quickActions');
+      const quickPlus2Btn = document.getElementById('quickPlus2Btn');
+      const quickDnfBtn = document.getElementById('quickDnfBtn');
+      const quickDelBtn = document.getElementById('quickDelBtn');
+
+      const statLast = document.getElementById('statLast');
+      const statBest = document.getElementById('statBest');
+      const statAo5 = document.getElementById('statAo5');
+      const statAo12 = document.getElementById('statAo12');
+      const solveCountEl = document.getElementById('solveCount');
+      const historyBody = document.getElementById('historyBody');
+
+      const inspectionToggle = document.getElementById('inspectionToggle');
+      const inspectionToggleMobile = document.getElementById('inspectionToggleMobile');
+      const themeBtn = document.getElementById('themeBtn');
+      const themeIcon = document.getElementById('themeIcon');
+      const metaThemeColor = document.getElementById('metaThemeColor');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const fullscreenIcon = document.getElementById('fullscreenIcon');
+      const installBtn = document.getElementById('installBtn');
+      const clearAllBtn = document.getElementById('clearAllBtn');
+      const confirmClearBtn = document.getElementById('confirmClearBtn');
+
+      const installHelpModal = new bootstrap.Modal(document.getElementById('installHelpModal'));
+      const clearConfirmModal = new bootstrap.Modal(document.getElementById('clearConfirmModal'));
+
+      const STORAGE_KEY = 'jabar_cube_timer_solves_v1';
+      const THEME_KEY = 'jabar_cube_timer_theme_v1';
+      const HOLD_DELAY_MS = 450; // ~0.45s hold-to-start
+
+      let solves = loadSolves();
+      let useInspection = false;
+
+      // Timer FSM states: 'idle' | 'holding' | 'ready' | 'inspecting' | 'running' | 'stopped'
+      let state = 'idle';
+      let holdTimeout = null;
+      let timerStartTime = 0;
+      let rafId = null;
+      let inspectionInterval = null;
+      let inspectionStartTime = 0;
+      let currentInspectionPenalty = ''; // '' | '+2' | 'DNF'
+      let lastSolveElapsed = 0;
+      let isPointerDown = false;
+      let isSpaceDown = false;
+
+      // ============================================================
+      // 3. Persistence & Formatting Helpers
+      // ============================================================
+      function loadSolves() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveSolves() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(solves));
+        } catch {}
+      }
+
+      function formatTime(ms) {
+        if (ms === null || ms === undefined || Number.isNaN(ms)) return '-';
+        if (ms === Infinity) return 'DNF';
+        const totalSeconds = Math.floor(ms / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        const millis = Math.floor(ms % 1000);
+        const millisStr = String(millis).padStart(3, '0');
+        if (minutes > 0) {
+          return `${minutes}:${String(seconds).padStart(2, '0')}.${millisStr}`;
+        }
+        return `${seconds}.${millisStr}`;
+      }
+
+      function getEffectiveTime(solve) {
+        if (solve.penalty === 'DNF') return Infinity;
+        if (solve.penalty === '+2') return solve.time + 2000;
+        return solve.time;
+      }
+
+      function formatSolve(solve) {
+        if (!solve) return '-';
+        if (solve.penalty === 'DNF') return 'DNF';
+        if (solve.penalty === '+2') return formatTime(solve.time + 2000) + '+';
+        return formatTime(solve.time);
+      }
+
+      // WCA Trimmed Average (Ao5 / Ao12): drop best 1 and worst 1
+      function calculateAverage(size) {
+        if (solves.length < size) return null;
+        const slice = solves.slice(0, size).map(getEffectiveTime);
+        const dnfCount = slice.filter((t) => t === Infinity).length;
+        if (dnfCount >= 2) return Infinity;
+        slice.sort((a, b) => a - b);
+        const trimmed = slice.slice(1, size - 1);
+        const sum = trimmed.reduce((acc, v) => acc + v, 0);
+        return sum / trimmed.length;
+      }
+
+      // ============================================================
+      // 4. Render Stats & History
+      // ============================================================
+      function renderStatsAndHistory() {
+        solveCountEl.textContent = solves.length;
+
+        // Last solve
+        if (solves.length > 0) {
+          statLast.textContent = formatSolve(solves[0]);
+          quickActions.classList.remove('d-none');
+          quickPlus2Btn.classList.toggle('active', solves[0].penalty === '+2');
+          quickDnfBtn.classList.toggle('active', solves[0].penalty === 'DNF');
+        } else {
+          statLast.textContent = '-';
+          quickActions.classList.add('d-none');
+        }
+
+        // Best solve
+        const validTimes = solves.map(getEffectiveTime).filter((t) => t !== Infinity);
+        statBest.textContent = validTimes.length > 0 ? formatTime(Math.min(...validTimes)) : '-';
+
+        // Ao5 & Ao12
+        const ao5 = calculateAverage(5);
+        const ao12 = calculateAverage(12);
+        statAo5.textContent = ao5 === null ? '-' : formatTime(ao5);
+        statAo12.textContent = ao12 === null ? '-' : formatTime(ao12);
+
+        // History rows
+        if (solves.length === 0) {
+          historyBody.innerHTML = '<tr><td class="text-center text-body-secondary small py-3">Belum ada data solve.</td></tr>';
+          return;
+        }
+
+        historyBody.innerHTML = solves
+          .map((s, idx) => {
+            const num = solves.length - idx;
+            const timeClass = s.penalty === 'DNF' ? 'text-danger' : s.penalty === '+2' ? 'text-warning' : '';
+            return `
+              <tr>
+                <td class="text-body-secondary small" style="width: 40px;">#${num}</td>
+                <td class="stat-value ${timeClass}">${formatSolve(s)}</td>
+                <td class="text-end" style="width: 140px;">
+                  <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-warning py-0 px-2 ${s.penalty === '+2' ? 'active' : ''}" data-action="plus2" data-id="${s.id}">+2</button>
+                    <button type="button" class="btn btn-outline-danger py-0 px-2 ${s.penalty === 'DNF' ? 'active' : ''}" data-action="dnf" data-id="${s.id}">DNF</button>
+                    <button type="button" class="btn btn-outline-secondary py-0 px-2" data-action="delete" data-id="${s.id}" title="Hapus"><i class="bi bi-x"></i></button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      function togglePenalty(id, penaltyType) {
+        const target = solves.find((s) => s.id === id);
+        if (!target) return;
+        target.penalty = target.penalty === penaltyType ? '' : penaltyType;
+        saveSolves();
+        renderStatsAndHistory();
+        if (solves[0] && solves[0].id === id && state === 'idle') {
+          timerDisplay.textContent = formatSolve(target);
+          timerDisplay.classList.toggle('state-dnf', target.penalty === 'DNF');
+        }
+      }
+
+      function deleteSolve(id) {
+        solves = solves.filter((s) => s.id !== id);
+        saveSolves();
+        renderStatsAndHistory();
+        if (solves.length === 0 && state === 'idle') {
+          timerDisplay.textContent = '0.000';
+          timerDisplay.classList.remove('state-dnf');
+        }
+      }
+
+      historyBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        const action = btn.dataset.action;
+        if (action === 'plus2') togglePenalty(id, '+2');
+        else if (action === 'dnf') togglePenalty(id, 'DNF');
+        else if (action === 'delete') deleteSolve(id);
+      });
+
+      quickPlus2Btn.addEventListener('click', () => {
+        if (solves[0]) togglePenalty(solves[0].id, '+2');
+      });
+      quickDnfBtn.addEventListener('click', () => {
+        if (solves[0]) togglePenalty(solves[0].id, 'DNF');
+      });
+      quickDelBtn.addEventListener('click', () => {
+        if (solves[0]) deleteSolve(solves[0].id);
+      });
+
+      clearAllBtn.addEventListener('click', () => {
+        if (solves.length > 0) clearConfirmModal.show();
+      });
+
+      confirmClearBtn.addEventListener('click', () => {
+        solves = [];
+        saveSolves();
+        renderStatsAndHistory();
+        timerDisplay.textContent = '0.000';
+        timerDisplay.className = 'timer-display';
+        clearConfirmModal.hide();
+      });
+
+      // ============================================================
+      // 5. Speedcubing Timer Logic (Hold-to-Start & WCA Inspection)
+      // ============================================================
+      function setDisplayClass(cls) {
+        timerDisplay.className = 'timer-display' + (cls ? ' ' + cls : '');
+      }
+
+      function updateRunningTimer() {
+        if (state !== 'running') return;
+        lastSolveElapsed = performance.now() - timerStartTime;
+        timerDisplay.textContent = formatTime(lastSolveElapsed);
+        rafId = requestAnimationFrame(updateRunningTimer);
+      }
+
+      function stopInspection() {
+        if (inspectionInterval) {
+          clearInterval(inspectionInterval);
+          inspectionInterval = null;
+        }
+      }
+
+      function startInspection() {
+        state = 'inspecting';
+        currentInspectionPenalty = '';
+        inspectionStartTime = performance.now();
+        setDisplayClass('state-inspect');
+        timerHint.textContent = 'Inspeksi... Tahan & lepas untuk mulai solve';
+
+        const tick = () => {
+          const elapsedSec = (performance.now() - inspectionStartTime) / 1000;
+          const remaining = 15 - elapsedSec;
+          if (remaining > 0) {
+            timerDisplay.textContent = Math.ceil(remaining);
+          } else if (remaining > -2) {
+            currentInspectionPenalty = '+2';
+            timerDisplay.textContent = '+2';
+            setDisplayClass('state-holding');
+          } else {
+            currentInspectionPenalty = 'DNF';
+            timerDisplay.textContent = 'DNF';
+            setDisplayClass('state-dnf');
+          }
+        };
+
+        tick();
+        inspectionInterval = setInterval(tick, 100);
+      }
+
+      function startHold() {
+        clearTimeout(holdTimeout);
+        state = 'holding';
+        setDisplayClass('state-holding');
+        timerHint.textContent = 'Tahan sebentar...';
+        holdTimeout = setTimeout(() => {
+          if (state === 'holding') {
+            state = 'ready';
+            setDisplayClass('state-ready');
+            timerHint.textContent = 'Siap! Lepas sekarang';
+            if (navigator.vibrate) navigator.vibrate(25);
+          }
+        }, HOLD_DELAY_MS);
+      }
+
+      function startTimer() {
+        stopInspection();
+        state = 'running';
+        document.body.classList.add('timer-running');
+        setDisplayClass('');
+        timerStartTime = performance.now();
+        rafId = requestAnimationFrame(updateRunningTimer);
+      }
+
+      function stopTimer() {
+        cancelAnimationFrame(rafId);
+        lastSolveElapsed = performance.now() - timerStartTime;
+        state = 'stopped';
+        document.body.classList.remove('timer-running');
+
+        const newSolve = {
+          id: Date.now(),
+          time: lastSolveElapsed,
+          penalty: currentInspectionPenalty
+        };
+        currentInspectionPenalty = '';
+
+        solves.unshift(newSolve);
+        saveSolves();
+        renderStatsAndHistory();
+
+        timerDisplay.textContent = formatSolve(newSolve);
+        setDisplayClass(newSolve.penalty === 'DNF' ? 'state-dnf' : '');
+        timerHint.innerHTML = 'Tahan <kbd class="px-2 py-0 border rounded small">Space</kbd> atau sentuh layar &amp; lepas untuk mulai';
+      }
+
+      function handlePressStart() {
+        if (state === 'running') {
+          stopTimer();
+          return;
+        }
+        if (state === 'idle') {
+          if (useInspection) {
+            startInspection();
+          } else {
+            startHold();
+          }
+          return;
+        }
+        if (state === 'inspecting') {
+          stopInspection();
+          startHold();
+        }
+      }
+
+      function handlePressEnd() {
+        if (state === 'holding') {
+          clearTimeout(holdTimeout);
+          state = 'idle';
+          setDisplayClass('');
+          timerHint.innerHTML = 'Tahan <kbd class="px-2 py-0 border rounded small">Space</kbd> atau sentuh layar &amp; lepas untuk mulai';
+        } else if (state === 'ready') {
+          startTimer();
+        } else if (state === 'stopped') {
+          state = 'idle';
+        }
+      }
+
+      // Keyboard Events (Desktop Spacebar & Any-key Stop)
+      window.addEventListener('keydown', (e) => {
+        // Ignore shortcuts when a modal is open
+        if (document.querySelector('.modal.show')) return;
+
+        if (state === 'running') {
+          e.preventDefault();
+          stopTimer();
+          return;
+        }
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (e.repeat || isSpaceDown) return;
+          isSpaceDown = true;
+          handlePressStart();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          isSpaceDown = false;
+          handlePressEnd();
+        } else if (state === 'stopped') {
+          state = 'idle';
+        }
+      });
+
+      // Touch / Pointer Events on Timer Stage (Mobile & Mouse)
+      timerStage.addEventListener('pointerdown', (e) => {
+        // Ignore clicks on quick action buttons (+2 / DNF / Delete)
+        if (e.target.closest('#quickActions')) return;
+        e.preventDefault();
+        if (isPointerDown) return;
+        isPointerDown = true;
+        handlePressStart();
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (!isPointerDown) return;
+        isPointerDown = false;
+        handlePressEnd();
+      });
+
+      window.addEventListener('pointercancel', () => {
+        isPointerDown = false;
+        if (state === 'holding') handlePressEnd();
+      });
+
+      // Sync Inspection Toggle (Desktop & Mobile)
+      function setInspection(enabled) {
+        useInspection = enabled;
+        inspectionToggle.checked = enabled;
+        inspectionToggleMobile.checked = enabled;
+        if (!enabled && state === 'inspecting') {
+          stopInspection();
+          state = 'idle';
+          setDisplayClass('');
+          timerDisplay.textContent = solves[0] ? formatSolve(solves[0]) : '0.000';
+        }
+      }
+      inspectionToggle.addEventListener('change', (e) => setInspection(e.target.checked));
+      inspectionToggleMobile.addEventListener('change', (e) => setInspection(e.target.checked));
+
+      // ============================================================
+      // 6. Theme Toggle (Light / Dark Mode)
+      // ============================================================
+      function applyTheme(theme) {
+        document.documentElement.setAttribute('data-bs-theme', theme);
+        themeIcon.className = theme === 'dark' ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+        metaThemeColor.setAttribute('content', theme === 'dark' ? '#0d1117' : '#f8f9fa');
+        try {
+          localStorage.setItem(THEME_KEY, theme);
+        } catch {}
+      }
+
+      const savedTheme = (() => {
+        try {
+          return localStorage.getItem(THEME_KEY) || 'dark';
+        } catch {
+          return 'dark';
+        }
+      })();
+      applyTheme(savedTheme);
+
+      themeBtn.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-bs-theme');
+        applyTheme(current === 'dark' ? 'light' : 'dark');
+      });
+
+      // ============================================================
+      // 7. Fullscreen API Button
+      // ============================================================
+      function updateFullscreenIcon() {
+        const isFull = !!document.fullscreenElement;
+        fullscreenIcon.className = isFull ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+        fullscreenBtn.title = isFull ? 'Keluar Fullscreen' : 'Fullscreen';
+      }
+
+      fullscreenBtn.addEventListener('click', async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch (err) {
+          console.warn('Fullscreen tidak didukung atau diblokir:', err);
+        }
+      });
+
+      document.addEventListener('fullscreenchange', updateFullscreenIcon);
+
+      // ============================================================
+      // 8. PWA Install Prompt ("Download to APK" in Chrome)
+      // ============================================================
+      let deferredPrompt = null;
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredPrompt = null;
+        installBtn.classList.add('d-none');
+      });
+
+      installBtn.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+        } else {
+          installHelpModal.show();
+        }
+      });
+
+      // Initial Render
+      renderStatsAndHistory();
+    })();
+  </script>
+</body>
+</html>
